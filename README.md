@@ -23,6 +23,16 @@ Full-stack AI-powered YouTube Studio with:
    ```
    Open port **5173** in your browser.
 
+## Using FreeLLMAPI (87 Free Providers Behind One Key)
+FrameFlow supports [tashfeenahmed/freellmapi](https://github.com/tashfeenahmed/freellmapi) for automatic smart routing & 429 failover across 87 free providers (`/v1/chat/completions` & `/v1/videos/generations`).
+
+1. Run FreeLLMAPI locally (via Docker or `git clone`), mapping it to port `3005` so it doesn't conflict with FrameFlow's backend on `3001`:
+   ```bash
+   curl -fsSL https://freellmapi.co/install.sh | bash
+   ```
+2. Open the FreeLLMAPI dashboard, add your free provider keys, and copy your unified `freellmapi-...` key.
+3. Paste the FreeLLMAPI URL (e.g. `http://localhost:3005/v1`) and unified key in FrameFlow's ⚙️ **API Settings** (or in `.env`).
+
 ## Optional: FFmpeg for Real MP4 Assembly
 To stitch uploaded `.mp4` clips + Gemini TTS `.wav` audio + subtitles into one downloadable `.mp4`:
 ```bash

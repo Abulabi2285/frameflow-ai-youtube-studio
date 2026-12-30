@@ -3,6 +3,8 @@ import { X, KeyRound, ExternalLink, Check } from 'lucide-react';
 
 export default function ApiSettingsModal({ open, onClose, apiConfig, onSaveConfig }) {
   const [geminiKey, setGeminiKey] = useState(apiConfig?.geminiKey || '');
+  const [freellmUrl, setFreellmUrl] = useState(apiConfig?.freellmUrl || '');
+  const [freellmKey, setFreellmKey] = useState(apiConfig?.freellmKey || '');
   const [heygenKey, setHeygenKey] = useState(apiConfig?.heygenKey || '');
   const [minimaxKey, setMinimaxKey] = useState(apiConfig?.minimaxKey || '');
   const [wanUrl, setWanUrl] = useState(apiConfig?.wanUrl || '');
@@ -10,6 +12,8 @@ export default function ApiSettingsModal({ open, onClose, apiConfig, onSaveConfi
   useEffect(() => {
     if (open) {
       setGeminiKey(apiConfig?.geminiKey || '');
+      setFreellmUrl(apiConfig?.freellmUrl || '');
+      setFreellmKey(apiConfig?.freellmKey || '');
       setHeygenKey(apiConfig?.heygenKey || '');
       setMinimaxKey(apiConfig?.minimaxKey || '');
       setWanUrl(apiConfig?.wanUrl || '');
@@ -22,6 +26,8 @@ export default function ApiSettingsModal({ open, onClose, apiConfig, onSaveConfi
     e.preventDefault();
     onSaveConfig({
       geminiKey: geminiKey.trim(),
+      freellmUrl: freellmUrl.trim(),
+      freellmKey: freellmKey.trim(),
       heygenKey: heygenKey.trim(),
       minimaxKey: minimaxKey.trim(),
       wanUrl: wanUrl.trim(),
@@ -47,6 +53,21 @@ export default function ApiSettingsModal({ open, onClose, apiConfig, onSaveConfi
         </p>
 
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+          <div className="field">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label htmlFor="cfg-freellm-url">FreeLLMAPI Server URL (87 Free Providers)</label>
+              <a href="https://github.com/tashfeenahmed/freellmapi" target="_blank" rel="noreferrer" className="muted" style={{ fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                GitHub <ExternalLink size={11} />
+              </a>
+            </div>
+            <input id="cfg-freellm-url" type="text" className="input mono" placeholder="http://localhost:3005/v1" value={freellmUrl} onChange={(e) => setFreellmUrl(e.target.value)} />
+          </div>
+
+          <div className="field">
+            <label htmlFor="cfg-freellm-key">FreeLLMAPI Unified Key</label>
+            <input id="cfg-freellm-key" type="password" className="input mono" placeholder="freellmapi-..." value={freellmKey} onChange={(e) => setFreellmKey(e.target.value)} />
+          </div>
+
           <div className="field">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <label htmlFor="cfg-gemini">Google Gemini / Veo API Key (Free Tier)</label>

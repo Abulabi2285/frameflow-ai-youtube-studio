@@ -188,6 +188,7 @@ export default function App() {
           <ConversationStudioView
             project={activeProject}
             apiKey={apiConfig.geminiKey}
+            apiConfig={apiConfig}
             onOpenSettings={() => setSettingsOpen(true)}
             onUpdateProject={updateActiveProject}
             onNavigate={setActiveView}

@@ -42,7 +42,7 @@ function sendJson(res, status, data) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Gemini-Api-Key, X-Heygen-Api-Key, X-Minimax-Api-Key, X-Wan-Server-Url',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Gemini-Api-Key, X-Heygen-Api-Key, X-Minimax-Api-Key, X-Wan-Server-Url, X-Freellm-Url, X-Freellm-Key',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   });
   res.end(JSON.stringify(data));
@@ -115,14 +115,23 @@ function parseSampleRate(mimeType = '') {
 }
 
 async function handleGenerateConversation(req, res) {
+  const body = await readJsonBody(req);
   const apiKey = getApiKey(req);
-  if (!apiKey) {
+  const freeLlm = getFreeLlmConfig(req);
+  const requestedProvider = String(body.provider || 'auto').toLowerCase();
+  const useFreeLlm = requestedProvider === 'freellmapi' || (requestedProvider === 'auto' && !apiKey && freeLlm.ready);
+
+  if (!useFreeLlm && !apiKey) {
     return sendJson(res, 400, {
-      error: 'Missing Gemini API key. Add GEMINI_API_KEY to .env or enter it in the Studio API Settings.',
+      error: 'Missing API key. Add GEMINI_API_KEY or configure FreeLLMAPI (URL + unified key) in API Settings or .env.',
+    });
+  }
+  if (useFreeLlm && !freeLlm.ready) {
+    return sendJson(res, 400, {
+      error: 'FreeLLMAPI is not configured. Add FREELLMAPI_URL (e.g. http://localhost:3005/v1) and FREELLMAPI_KEY in API Settings or .env.',
     });
   }
 
-  const body = await readJsonBody(req);
   const topic = String(body.topic || '').trim();
   const language = String(body.language || 'English').trim();
   const tone = String(body.tone || 'Warm Documentary Podcast').trim();
@@ -173,6 +182,46 @@ Respond ONLY with valid JSON matching this exact schema:
     }
   ]
 }`;
+
+  if (useFreeLlm) {
+    const llmRes = await fetch(`${freeLlm.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${freeLlm.key}`,
+      },
+      body: JSON.stringify({
+        model: process.env.FREELLMAPI_MODEL || 'auto',
+        temperature: 0.85,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: 'Return ONLY valid JSON matching the requested schema.' },
+          { role: 'user', content: prompt },
+        ],
+      }),
+    });
+    const text = await llmRes.text();
+    if (!llmRes.ok) {
+      return sendJson(res, llmRes.status, {
+        error: `FreeLLMAPI error (${llmRes.status}): ${text.slice(0, 400)}`,
+      });
+    }
+    const data = JSON.parse(text);
+    const rawContent = data?.choices?.[0]?.message?.content || '';
+    const cleaned = rawContent.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+    try {
+      const parsed = JSON.parse(cleaned);
+      return sendJson(res, 200, {
+        model: `FreeLLMAPI (${data.model || 'auto'})`,
+        ...parsed,
+      });
+    } catch {
+      return sendJson(res, 502, {
+        error: 'FreeLLMAPI returned non-JSON output. Try generating again.',
+        raw: rawContent.slice(0, 500),
+      });
+    }
+  }
 
   const url = `${GEMINI_BASE}/${TEXT_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const apiRes = await fetch(url, {
@@ -388,6 +437,44 @@ async function handleVideoGenerate(req, res) {
 
   if (!prompt && !scriptText) {
     return sendJson(res, 400, { error: 'Please provide a video prompt or spoken script.' });
+  }
+
+  // 0. FreeLLMAPI unified /v1/videos/generations router (87 free providers, auto failover)
+  if (provider === 'freellmapi') {
+    const freeLlm = getFreeLlmConfig(req);
+    if (!freeLlm.ready) {
+      return sendJson(res, 400, {
+        error: 'FreeLLMAPI is not configured. Add FREELLMAPI_URL (e.g. http://localhost:3005/v1) and FREELLMAPI_KEY in API Settings or .env.',
+      });
+    }
+    const apiRes = await fetch(`${freeLlm.baseUrl}/videos/generations`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${freeLlm.key}`,
+      },
+      body: JSON.stringify({
+        model: process.env.FREELLMAPI_VIDEO_MODEL || 'auto',
+        prompt,
+        aspect_ratio: aspectRatio,
+      }),
+    });
+    const text = await apiRes.text();
+    if (!apiRes.ok) {
+      return sendJson(res, apiRes.status, {
+        error: `FreeLLMAPI Video error (${apiRes.status}): ${text.slice(0, 400)}`,
+      });
+    }
+    const data = JSON.parse(text);
+    const videoUrl = data?.data?.[0]?.url || data?.video_url || data?.url || '';
+    const b64 = data?.data?.[0]?.b64_json || '';
+    return sendJson(res, 200, {
+      provider: 'freellmapi',
+      jobId: data?.id || 'freellmapi-video',
+      status: videoUrl || b64 ? 'completed' : 'failed',
+      videoUrl: videoUrl || (b64 ? `data:video/mp4;base64,${b64}` : ''),
+      error: videoUrl || b64 ? '' : 'FreeLLMAPI returned no video URL.',
+    });
   }
 
   // 1. Google Gemini Omni Flash Video (replaces retired Veo preview models on Gemini API)
@@ -652,7 +739,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Gemini-Api-Key, X-Heygen-Api-Key, X-Minimax-Api-Key, X-Wan-Server-Url',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Gemini-Api-Key, X-Heygen-Api-Key, X-Minimax-Api-Key, X-Wan-Server-Url, X-Freellm-Url, X-Freellm-Key',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     });
     res.end();
@@ -679,11 +766,13 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && urlPath === '/api/health') {
       const ffmpeg = await checkFfmpeg();
+      const freeLlm = getFreeLlmConfig(req);
       return sendJson(res, 200, {
         ok: true,
         hasEnvKey: Boolean(process.env.GEMINI_API_KEY),
         hasKey: Boolean(getApiKey(req)),
         providers: {
+          freellmapi: freeLlm.ready,
           gemini: Boolean(getApiKey(req)),
           veo: Boolean(getApiKey(req)),
           heygen: Boolean(getHeaderOrEnv(req, 'x-heygen-api-key', 'HEYGEN_API_KEY')),

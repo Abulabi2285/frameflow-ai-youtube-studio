@@ -14,6 +14,16 @@ import {
 
 const PROVIDERS = [
   {
+    id: 'freellmapi',
+    name: 'FreeLLMAPI (87 Free Providers)',
+    badge: 'Auto Failover',
+    summary: 'Routes /v1/videos/generations across 87 free providers with automatic 429 failover behind one key.',
+    webUrl: 'https://github.com/tashfeenahmed/freellmapi',
+    webLabel: 'FreeLLMAPI GitHub',
+    apiNote: 'Uses FREELLMAPI_URL + FREELLMAPI_KEY (/v1/videos/generations)',
+    needsScript: false,
+  },
+  {
     id: 'heygen',
     name: 'HeyGen',
     badge: 'Talking People',
@@ -58,7 +68,7 @@ const PROVIDERS = [
 ];
 
 export default function VideoProvidersView({ project, apiConfig, onOpenSettings, onNavigate, onToast }) {
-  const [provider, setProvider] = useState('heygen');
+  const [provider, setProvider] = useState('freellmapi');
   const [prompt, setPrompt] = useState(
     'Two thoughtful presenters sitting in a softly lit modern studio having a calm, engaging conversation about Ayatul Kursi, cinematic 35mm documentary camera, natural gestures, warm lighting.'
   );
@@ -73,6 +83,8 @@ export default function VideoProvidersView({ project, apiConfig, onOpenSettings,
 
   const buildHeaders = () => ({
     'Content-Type': 'application/json',
+    ...(apiConfig?.freellmUrl ? { 'X-Freellm-Url': apiConfig.freellmUrl } : {}),
+    ...(apiConfig?.freellmKey ? { 'X-Freellm-Key': apiConfig.freellmKey } : {}),
     ...(apiConfig?.geminiKey ? { 'X-Gemini-Api-Key': apiConfig.geminiKey } : {}),
     ...(apiConfig?.heygenKey ? { 'X-Heygen-Api-Key': apiConfig.heygenKey } : {}),
     ...(apiConfig?.minimaxKey ? { 'X-Minimax-Api-Key': apiConfig.minimaxKey } : {}),
@@ -112,6 +124,7 @@ export default function VideoProvidersView({ project, apiConfig, onOpenSettings,
   const activeProvider = PROVIDERS.find((p) => p.id === provider) || PROVIDERS[0];
 
   const isConfigured = (id) => {
+    if (id === 'freellmapi') return Boolean((apiConfig?.freellmUrl && apiConfig?.freellmKey) || health?.providers?.freellmapi);
     if (id === 'veo') return Boolean(apiConfig?.geminiKey || health?.providers?.veo);
     if (id === 'heygen') return Boolean(apiConfig?.heygenKey || health?.providers?.heygen);
     if (id === 'minimax') return Boolean(apiConfig?.minimaxKey || health?.providers?.minimax);

@@ -51,6 +51,7 @@ function fileToBase64(file) {
 export default function ConversationStudioView({
   project,
   apiKey,
+  apiConfig,
   onOpenSettings,
   onUpdateProject,
   onNavigate,
@@ -79,14 +80,22 @@ export default function ConversationStudioView({
   const headers = {
     'Content-Type': 'application/json',
     ...(apiKey ? { 'X-Gemini-Api-Key': apiKey } : {}),
+    ...(apiConfig?.freellmUrl ? { 'X-Freellm-Url': apiConfig.freellmUrl } : {}),
+    ...(apiConfig?.freellmKey ? { 'X-Freellm-Key': apiConfig.freellmKey } : {}),
   };
 
   useEffect(() => {
-    fetch('/api/health', { headers: apiKey ? { 'X-Gemini-Api-Key': apiKey } : {} })
+    fetch('/api/health', {
+      headers: {
+        ...(apiKey ? { 'X-Gemini-Api-Key': apiKey } : {}),
+        ...(apiConfig?.freellmUrl ? { 'X-Freellm-Url': apiConfig.freellmUrl } : {}),
+        ...(apiConfig?.freellmKey ? { 'X-Freellm-Key': apiConfig.freellmKey } : {}),
+      },
+    })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => setHealth(data))
       .catch(() => setHealth({ ok: false, offline: true }));
-  }, [apiKey]);
+  }, [apiKey, apiConfig]);
 
   const addMember = () => {
     const idx = members.length;
@@ -244,7 +253,8 @@ export default function ConversationStudioView({
     onNavigate('script');
   };
 
-  const keyReady = Boolean(apiKey || health?.hasEnvKey);
+  const freeLlmReady = Boolean((apiConfig?.freellmUrl && apiConfig?.freellmKey) || health?.providers?.freellmapi);
+  const keyReady = Boolean(apiKey || health?.hasEnvKey || freeLlmReady);
 
   return (
     <div className="view-container">
