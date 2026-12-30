@@ -602,6 +602,21 @@ const server = http.createServer(async (req, res) => {
   try {
     const parsedUrl = new URL(req.url || '/', `http://localhost:${PORT}`);
     const urlPath = parsedUrl.pathname;
+    if (req.method === 'GET' && urlPath === '/') {
+      return sendJson(res, 200, {
+        name: 'FrameFlow AI YouTube Studio Backend',
+        status: 'online',
+        message: 'This is the API server (port 3001). Open port 5173 for the FrameFlow web UI.',
+        endpoints: [
+          'GET  /api/health',
+          'POST /api/generate-conversation',
+          'POST /api/generate-speech',
+          'POST /api/video/generate',
+          'GET  /api/video/status?provider=...&jobId=...',
+          'POST /api/export-mp4',
+        ],
+      });
+    }
     if (req.method === 'GET' && urlPath === '/api/health') {
       const ffmpeg = await checkFfmpeg();
       return sendJson(res, 200, {
