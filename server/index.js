@@ -88,6 +88,13 @@ function getHeaderOrEnv(req, headerName, envName) {
 const VEO_MODEL = process.env.VEO_MODEL || 'gemini-omni-1.2-flash';
 const MINIMAX_MODEL = process.env.MINIMAX_MODEL || 'MiniMax-Hailuo-02';
 
+function getFreeLlmConfig(req) {
+  const rawUrl = getHeaderOrEnv(req, 'x-freellm-url', 'FREELLMAPI_URL');
+  const key = getHeaderOrEnv(req, 'x-freellm-key', 'FREELLMAPI_KEY');
+  const baseUrl = rawUrl ? rawUrl.replace(/\/+$/, '').replace(/\/v1$/i, '') + '/v1' : '';
+  return { baseUrl, key, ready: Boolean(baseUrl && key) };
+}
+
 // Wraps raw 16-bit signed mono PCM (24kHz) into a standard playable RIFF/WAVE Buffer
 function pcmToWav(pcmBuffer, sampleRate = 24000, channels = 1, bitDepth = 16) {
   const byteRate = (sampleRate * channels * bitDepth) / 8;
