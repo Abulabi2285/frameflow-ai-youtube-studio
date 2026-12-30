@@ -1,16 +1,35 @@
-# React + Vite
+# FrameFlow — AI YouTube Studio
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Full-stack AI-powered YouTube Studio with:
+- **Multi-Speaker Studio (Real AI)** — generate natural multi-member conversations with **Google Gemini API** and realistic multi-voice `.wav` audio with **Gemini TTS** (different voice per speaker), plus copy-ready photorealistic video prompts for **Google Flow (Veo 3.1 Lite)**, **HeyGen**, or **Dreamina**, and **FFmpeg** `.mp4` assembly.
+- **Complete Studio Pipeline** — AI Dashboard, Project Management, Idea Generator, Trend Discovery, Research Assistant, Script Writer, Storyboard Creator, Image Generator, Video Generator, Voiceover Studio, Subtitle Generator (`.srt`/`.vtt`), Multi-track Video Editor (`.webm` export), Thumbnail Creator (`1280×720` PNG), SEO Assistant, Publishing Queue, Analytics, and global AI Content Assistant.
 
-Currently, two official plugins are available:
+## Quick Start (GitHub Codespaces or Local)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. *(Optional but recommended for real AI conversations & realistic voices)* Add your free **Google Gemini API key** from [Google AI Studio](https://aistudio.google.com/apikey):
+   ```bash
+   cp .env.example .env
+   # Edit .env and set GEMINI_API_KEY=...
+   ```
+   *(You can also click the ⚙️ **Settings** icon in the top bar and paste your key locally for the browser session — it is never committed to GitHub.)*
+3. Run **both frontend + backend** together:
+   ```bash
+   npm run dev:full
+   ```
+   Open port **5173** in your browser.
 
-## React Compiler
+## Optional: FFmpeg for Real MP4 Assembly
+To stitch uploaded `.mp4` clips + Gemini TTS `.wav` audio + subtitles into one downloadable `.mp4`:
+```bash
+sudo apt-get update && sudo apt-get install -y ffmpeg
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Available Scripts
+- `npm run dev:full` — Starts both the Node.js backend (`:3001`) and Vite frontend (`:5173`)
+- `npm run dev` — Starts only the Vite frontend
+- `npm run server` — Starts only the Node.js backend
+- `npm run build` — Builds the production bundle in `dist/`

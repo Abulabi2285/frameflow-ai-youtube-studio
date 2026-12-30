@@ -1,4 +1,4 @@
-import { Menu, Plus, Sparkles, Sun, Moon, Globe, Film, Folder } from 'lucide-react';
+import { Menu, Plus, Sparkles, Sun, Moon, Globe, Film, Folder, Settings } from 'lucide-react';
 import { getFormat, getLanguage } from '../data/constants';
 
 export default function TopBar({
@@ -7,6 +7,7 @@ export default function TopBar({
   onSelectProject,
   onOpenNewModal,
   onOpenAssistant,
+  onOpenSettings,
   theme,
   onToggleTheme,
   onOpenMobileMenu,
@@ -53,6 +54,10 @@ export default function TopBar({
       </div>
 
       <div className="topbar-right">
+        <button className="btn-icon" onClick={onOpenSettings} title="API Settings (Gemini / Veo)" aria-label="API Settings">
+          <Settings size={17} />
+        </button>
+
         <button className="btn-icon" onClick={onToggleTheme} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} aria-label="Toggle theme">
           {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
         </button>

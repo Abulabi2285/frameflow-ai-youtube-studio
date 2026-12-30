@@ -16,6 +16,7 @@ import {
   UploadCloud,
   BarChart3,
   Play,
+  Users,
 } from 'lucide-react';
 import { calcProjectProgress } from '../data/constants';
 
@@ -30,6 +31,7 @@ const NAV_GROUPS = [
   {
     label: 'Pre-Production',
     items: [
+      { id: 'conversations', label: 'Multi-Speaker Studio', icon: Users },
       { id: 'ideas', label: 'Idea Generator', icon: Lightbulb },
       { id: 'trends', label: 'Trend Discovery', icon: TrendingUp },
       { id: 'research', label: 'AI Research', icon: SearchCheck },

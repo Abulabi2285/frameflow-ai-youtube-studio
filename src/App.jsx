@@ -4,6 +4,8 @@ import Sidebar from './components/Sidebar';
 import TopBar from './components/TopBar';
 import NewProjectModal from './components/NewProjectModal';
 import AssistantDrawer from './components/AssistantDrawer';
+import ApiSettingsModal from './components/ApiSettingsModal';
+import ConversationStudioView from './components/views/ConversationStudioView';
 import DashboardView from './components/views/DashboardView';
 import ProjectsView from './components/views/ProjectsView';
 import IdeasView from './components/views/IdeasView';
@@ -55,8 +57,27 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [geminiApiKey, setGeminiApiKey] = useState(() => {
+    try {
+      return localStorage.getItem('frameflow_gemini_key') || '';
+    } catch {
+      return '';
+    }
+  });
   const [toasts, setToasts] = useState([]);
   const mainRef = useRef(null);
+
+  const handleSaveApiKey = (key) => {
+    setGeminiApiKey(key);
+    try {
+      if (key) localStorage.setItem('frameflow_gemini_key', key);
+      else localStorage.removeItem('frameflow_gemini_key');
+    } catch {
+      // ignore storage errors
+    }
+    toast(key ? 'Saved Gemini API key locally' : 'Cleared Gemini API key');
+  };
 
   const activeProject = projects.find((p) => p.id === activeProjectId) || projects[0];
 
@@ -159,6 +180,17 @@ export default function App() {
             onNavigate={setActiveView}
           />
         );
+      case 'conversations':
+        return (
+          <ConversationStudioView
+            project={activeProject}
+            apiKey={geminiApiKey}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onUpdateProject={updateActiveProject}
+            onNavigate={setActiveView}
+            onToast={toast}
+          />
+        );
       case 'ideas':
         return <IdeasView onCreateFromIdea={(inp) => handleCreateProject(inp, 'research')} />;
       case 'trends':
@@ -210,6 +242,7 @@ export default function App() {
           onSelectProject={setActiveProjectId}
           onOpenNewModal={() => setNewModalOpen(true)}
           onOpenAssistant={() => setAssistantOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
           theme={theme}
           onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -218,6 +251,7 @@ export default function App() {
       </div>
 
       <NewProjectModal open={newModalOpen} onClose={() => setNewModalOpen(false)} onCreate={(inp) => handleCreateProject(inp, 'script')} />
+      <ApiSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} apiKey={geminiApiKey} onSaveKey={handleSaveApiKey} />
       <AssistantDrawer
         open={assistantOpen}
         onClose={() => setAssistantOpen(false)}
