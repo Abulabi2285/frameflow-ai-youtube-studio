@@ -42,7 +42,7 @@ function sendJson(res, status, data) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Gemini-Api-Key',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Gemini-Api-Key, X-Heygen-Api-Key, X-Minimax-Api-Key, X-Wan-Server-Url',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   });
   res.end(JSON.stringify(data));
@@ -78,6 +78,15 @@ function getApiKey(req) {
   if (typeof headerKey === 'string' && headerKey.trim()) return headerKey.trim();
   return (process.env.GEMINI_API_KEY || '').trim();
 }
+
+function getHeaderOrEnv(req, headerName, envName) {
+  const val = req.headers[headerName];
+  if (typeof val === 'string' && val.trim()) return val.trim();
+  return (process.env[envName] || '').trim();
+}
+
+const VEO_MODEL = process.env.VEO_MODEL || 'veo-2.0-generate-001';
+const MINIMAX_MODEL = process.env.MINIMAX_MODEL || 'MiniMax-Hailuo-02';
 
 // Wraps raw 16-bit signed mono PCM (24kHz) into a standard playable RIFF/WAVE Buffer
 function pcmToWav(pcmBuffer, sampleRate = 24000, channels = 1, bitDepth = 16) {
@@ -370,11 +379,220 @@ async function handleExportMp4(req, res) {
   }
 }
 
+async function handleVideoGenerate(req, res) {
+  const body = await readJsonBody(req);
+  const provider = String(body.provider || 'veo').toLowerCase();
+  const prompt = String(body.prompt || '').trim();
+  const scriptText = String(body.scriptText || prompt).trim();
+  const aspectRatio = body.aspectRatio === '9:16' ? '9:16' : '16:9';
+
+  if (!prompt && !scriptText) {
+    return sendJson(res, 400, { error: 'Please provide a video prompt or spoken script.' });
+  }
+
+  // 1. Google Veo (via Gemini API)
+  if (provider === 'veo') {
+    const apiKey = getApiKey(req);
+    if (!apiKey) {
+      return sendJson(res, 400, { error: 'Missing GEMINI_API_KEY. Add it in API Settings or .env (or use Google Flow daily free credits).' });
+    }
+    const url = `${GEMINI_BASE}/${VEO_MODEL}:predictLongRunning?key=${encodeURIComponent(apiKey)}`;
+    const apiRes = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        instances: [{ prompt }],
+        parameters: { aspectRatio, personGeneration: 'allow_adult' },
+      }),
+    });
+    const text = await apiRes.text();
+    if (!apiRes.ok) {
+      return sendJson(res, apiRes.status, {
+        error: `Google Veo API error (${apiRes.status}). If your key has no Veo quota, use Google Flow daily free credits and upload the clip.`,
+        details: text.slice(0, 400),
+      });
+    }
+    const data = JSON.parse(text);
+    return sendJson(res, 200, {
+      provider: 'veo',
+      jobId: data.name || '',
+      status: data.done ? 'completed' : 'processing',
+      raw: data,
+    });
+  }
+
+  // 2. HeyGen (talking AI people / avatars)
+  if (provider === 'heygen') {
+    const heygenKey = getHeaderOrEnv(req, 'x-heygen-api-key', 'HEYGEN_API_KEY');
+    if (!heygenKey) {
+      return sendJson(res, 400, { error: 'Missing HEYGEN_API_KEY. Add it in API Settings or .env.' });
+    }
+    const avatarId = String(body.avatarId || process.env.HEYGEN_AVATAR_ID || 'Daisy-inskirt-20220818').trim();
+    const voiceId = String(body.voiceId || process.env.HEYGEN_VOICE_ID || '2d5b0e6cf36f460aa7fc47e3eee4ba54').trim();
+    const dimension = aspectRatio === '9:16' ? { width: 720, height: 1280 } : { width: 1280, height: 720 };
+
+    const apiRes = await fetch('https://api.heygen.com/v2/video/generate', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Api-Key': heygenKey,
+      },
+      body: JSON.stringify({
+        video_inputs: [
+          {
+            character: { type: 'avatar', avatar_id: avatarId, avatar_style: 'normal' },
+            voice: { type: 'text', input_text: scriptText, voice_id: voiceId },
+          },
+        ],
+        dimension,
+      }),
+    });
+    const text = await apiRes.text();
+    if (!apiRes.ok) {
+      return sendJson(res, apiRes.status, {
+        error: `HeyGen API error (${apiRes.status}): ${text.slice(0, 400)}`,
+      });
+    }
+    const data = JSON.parse(text);
+    return sendJson(res, 200, {
+      provider: 'heygen',
+      jobId: data?.data?.video_id || '',
+      status: 'processing',
+    });
+  }
+
+  // 3. MiniMax / Hailuo AI (expressive human motion)
+  if (provider === 'minimax') {
+    const minimaxKey = getHeaderOrEnv(req, 'x-minimax-api-key', 'MINIMAX_API_KEY');
+    if (!minimaxKey) {
+      return sendJson(res, 400, { error: 'Missing MINIMAX_API_KEY. Add it in API Settings or .env.' });
+    }
+    const apiRes = await fetch('https://api.minimax.io/v1/video_generation', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${minimaxKey}`,
+      },
+      body: JSON.stringify({
+        model: MINIMAX_MODEL,
+        prompt,
+        duration: 6,
+      }),
+    });
+    const text = await apiRes.text();
+    if (!apiRes.ok) {
+      return sendJson(res, apiRes.status, {
+        error: `Hailuo / MiniMax API error (${apiRes.status}): ${text.slice(0, 400)}`,
+      });
+    }
+    const data = JSON.parse(text);
+    return sendJson(res, 200, {
+      provider: 'minimax',
+      jobId: data?.task_id || '',
+      status: 'processing',
+    });
+  }
+
+  // 4. Wan 2.2 Local Open-Weight GPU Server
+  if (provider === 'wan') {
+    const wanUrl = getHeaderOrEnv(req, 'x-wan-server-url', 'WAN_SERVER_URL').replace(/\/$/, '');
+    if (!wanUrl) {
+      return sendJson(res, 400, { error: 'Missing WAN_SERVER_URL. Point it to your local Wan 2.2 GPU server (e.g. http://localhost:8000).' });
+    }
+    const apiRes = await fetch(`${wanUrl}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, aspectRatio }),
+    });
+    const text = await apiRes.text();
+    if (!apiRes.ok) {
+      return sendJson(res, apiRes.status, {
+        error: `Wan 2.2 local server error (${apiRes.status}): ${text.slice(0, 350)}`,
+      });
+    }
+    const data = JSON.parse(text);
+    return sendJson(res, 200, {
+      provider: 'wan',
+      jobId: data.jobId || 'local',
+      status: data.videoUrl ? 'completed' : data.status || 'processing',
+      videoUrl: data.videoUrl || '',
+    });
+  }
+
+  return sendJson(res, 400, { error: `Unknown video provider: ${provider}` });
+}
+
+async function handleVideoStatus(req, res, searchParams) {
+  const provider = String(searchParams.get('provider') || '').toLowerCase();
+  const jobId = String(searchParams.get('jobId') || '').trim();
+  if (!provider || !jobId) {
+    return sendJson(res, 400, { error: 'Missing provider or jobId parameter.' });
+  }
+
+  if (provider === 'veo') {
+    const apiKey = getApiKey(req);
+    const url = `https://generativelanguage.googleapis.com/v1beta/${jobId}?key=${encodeURIComponent(apiKey)}`;
+    const apiRes = await fetch(url);
+    const data = await apiRes.json();
+    if (!apiRes.ok) return sendJson(res, apiRes.status, { error: data?.error?.message || 'Veo status check failed' });
+    const uri = data?.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri || '';
+    const videoUrl = uri && apiKey ? `${uri}${uri.includes('?') ? '&' : '?'}key=${encodeURIComponent(apiKey)}` : uri;
+    return sendJson(res, 200, {
+      provider: 'veo',
+      jobId,
+      status: data.done ? (videoUrl ? 'completed' : 'failed') : 'processing',
+      videoUrl,
+      error: data?.error?.message || '',
+    });
+  }
+
+  if (provider === 'heygen') {
+    const heygenKey = getHeaderOrEnv(req, 'x-heygen-api-key', 'HEYGEN_API_KEY');
+    const apiRes = await fetch(`https://api.heygen.com/v1/video_status.get?video_id=${encodeURIComponent(jobId)}`, {
+      headers: { 'X-Api-Key': heygenKey },
+    });
+    const data = await apiRes.json();
+    const st = data?.data?.status;
+    return sendJson(res, 200, {
+      provider: 'heygen',
+      jobId,
+      status: st === 'completed' ? 'completed' : st === 'failed' ? 'failed' : 'processing',
+      videoUrl: data?.data?.video_url || '',
+      error: data?.data?.error?.message || '',
+    });
+  }
+
+  if (provider === 'minimax') {
+    const minimaxKey = getHeaderOrEnv(req, 'x-minimax-api-key', 'MINIMAX_API_KEY');
+    const apiRes = await fetch(`https://api.minimax.io/v1/query/video_generation?task_id=${encodeURIComponent(jobId)}`, {
+      headers: { Authorization: `Bearer ${minimaxKey}` },
+    });
+    const data = await apiRes.json();
+    const st = String(data?.status || '').toLowerCase();
+    let videoUrl = '';
+    if (st === 'success' && data?.file_id) {
+      const fileRes = await fetch(`https://api.minimax.io/v1/files/retrieve?file_id=${encodeURIComponent(data.file_id)}`, {
+        headers: { Authorization: `Bearer ${minimaxKey}` },
+      });
+      const fileData = await fileRes.json().catch(() => ({}));
+      videoUrl = fileData?.file?.download_url || '';
+    }
+    return sendJson(res, 200, {
+      provider: 'minimax',
+      jobId,
+      status: st === 'success' ? 'completed' : st === 'fail' ? 'failed' : 'processing',
+      videoUrl,
+    });
+  }
+
+  return sendJson(res, 400, { error: `Status polling not needed for provider: ${provider}` });
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Gemini-Api-Key',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Gemini-Api-Key, X-Heygen-Api-Key, X-Minimax-Api-Key, X-Wan-Server-Url',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     });
     res.end();
@@ -382,16 +600,25 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    const urlPath = (req.url || '/').split('?')[0];
+    const parsedUrl = new URL(req.url || '/', `http://localhost:${PORT}`);
+    const urlPath = parsedUrl.pathname;
     if (req.method === 'GET' && urlPath === '/api/health') {
       const ffmpeg = await checkFfmpeg();
       return sendJson(res, 200, {
         ok: true,
         hasEnvKey: Boolean(process.env.GEMINI_API_KEY),
         hasKey: Boolean(getApiKey(req)),
+        providers: {
+          gemini: Boolean(getApiKey(req)),
+          veo: Boolean(getApiKey(req)),
+          heygen: Boolean(getHeaderOrEnv(req, 'x-heygen-api-key', 'HEYGEN_API_KEY')),
+          minimax: Boolean(getHeaderOrEnv(req, 'x-minimax-api-key', 'MINIMAX_API_KEY')),
+          wan: Boolean(getHeaderOrEnv(req, 'x-wan-server-url', 'WAN_SERVER_URL')),
+        },
         ffmpeg,
         textModel: TEXT_MODEL,
         ttsModel: TTS_MODEL,
+        veoModel: VEO_MODEL,
       });
     }
     if (req.method === 'POST' && urlPath === '/api/generate-conversation') {
@@ -399,6 +626,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && urlPath === '/api/generate-speech') {
       return await handleGenerateSpeech(req, res);
+    }
+    if (req.method === 'POST' && urlPath === '/api/video/generate') {
+      return await handleVideoGenerate(req, res);
+    }
+    if (req.method === 'GET' && urlPath === '/api/video/status') {
+      return await handleVideoStatus(req, res, parsedUrl.searchParams);
     }
     if (req.method === 'POST' && urlPath === '/api/export-mp4') {
       return await handleExportMp4(req, res);
@@ -412,5 +645,8 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`FrameFlow AI backend running on http://localhost:${PORT}`);
-  console.log(`  Gemini API key (.env): ${process.env.GEMINI_API_KEY ? 'configured' : 'not set (enter in UI or .env)'}`);
+  console.log(`  Gemini/Veo key: ${process.env.GEMINI_API_KEY ? 'configured' : 'not set'}`);
+  console.log(`  HeyGen key:     ${process.env.HEYGEN_API_KEY ? 'configured' : 'not set'}`);
+  console.log(`  MiniMax key:    ${process.env.MINIMAX_API_KEY ? 'configured' : 'not set'}`);
+  console.log(`  Wan 2.2 URL:    ${process.env.WAN_SERVER_URL ? process.env.WAN_SERVER_URL : 'not set'}`);
 });

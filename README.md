@@ -1,6 +1,7 @@
 # FrameFlow — AI YouTube Studio
 
 Full-stack AI-powered YouTube Studio with:
+- **AI Video Hub (Real Providers)** — integrated API generation + status polling + free web plan launchers for **HeyGen** (talking AI people), **Google Flow / Veo 3.1 Lite**, **Hailuo AI (MiniMax) / Dreamina**, and **Wan 2.2** (local open-weight GPU server via `WAN_SERVER_URL`).
 - **Multi-Speaker Studio (Real AI)** — generate natural multi-member conversations with **Google Gemini API** and realistic multi-voice `.wav` audio with **Gemini TTS** (different voice per speaker), plus copy-ready photorealistic video prompts for **Google Flow (Veo 3.1 Lite)**, **HeyGen**, or **Dreamina**, and **FFmpeg** `.mp4` assembly.
 - **Complete Studio Pipeline** — AI Dashboard, Project Management, Idea Generator, Trend Discovery, Research Assistant, Script Writer, Storyboard Creator, Image Generator, Video Generator, Voiceover Studio, Subtitle Generator (`.srt`/`.vtt`), Multi-track Video Editor (`.webm` export), Thumbnail Creator (`1280×720` PNG), SEO Assistant, Publishing Queue, Analytics, and global AI Content Assistant.
 

@@ -17,6 +17,7 @@ import {
   BarChart3,
   Play,
   Users,
+  Video,
 } from 'lucide-react';
 import { calcProjectProgress } from '../data/constants';
 
@@ -42,6 +43,7 @@ const NAV_GROUPS = [
   {
     label: 'Production',
     items: [
+      { id: 'video-hub', label: 'AI Video Hub', icon: Video },
       { id: 'images', label: 'Image Generator', icon: Image },
       { id: 'videos', label: 'Video Generator', icon: Clapperboard },
       { id: 'voiceover', label: 'Voiceover Studio', icon: Mic },

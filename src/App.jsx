@@ -6,6 +6,7 @@ import NewProjectModal from './components/NewProjectModal';
 import AssistantDrawer from './components/AssistantDrawer';
 import ApiSettingsModal from './components/ApiSettingsModal';
 import ConversationStudioView from './components/views/ConversationStudioView';
+import VideoProvidersView from './components/views/VideoProvidersView';
 import DashboardView from './components/views/DashboardView';
 import ProjectsView from './components/views/ProjectsView';
 import IdeasView from './components/views/IdeasView';
@@ -58,25 +59,27 @@ export default function App() {
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [geminiApiKey, setGeminiApiKey] = useState(() => {
+  const [apiConfig, setApiConfig] = useState(() => {
     try {
-      return localStorage.getItem('frameflow_gemini_key') || '';
+      const saved = localStorage.getItem('frameflow_api_config');
+      if (saved) return JSON.parse(saved);
+      const legacyKey = localStorage.getItem('frameflow_gemini_key') || '';
+      return { geminiKey: legacyKey, heygenKey: '', minimaxKey: '', wanUrl: '' };
     } catch {
-      return '';
+      return { geminiKey: '', heygenKey: '', minimaxKey: '', wanUrl: '' };
     }
   });
   const [toasts, setToasts] = useState([]);
   const mainRef = useRef(null);
 
-  const handleSaveApiKey = (key) => {
-    setGeminiApiKey(key);
+  const handleSaveApiConfig = (nextCfg) => {
+    setApiConfig(nextCfg);
     try {
-      if (key) localStorage.setItem('frameflow_gemini_key', key);
-      else localStorage.removeItem('frameflow_gemini_key');
+      localStorage.setItem('frameflow_api_config', JSON.stringify(nextCfg));
     } catch {
       // ignore storage errors
     }
-    toast(key ? 'Saved Gemini API key locally' : 'Cleared Gemini API key');
+    toast('Saved API provider settings locally');
   };
 
   const activeProject = projects.find((p) => p.id === activeProjectId) || projects[0];
@@ -184,9 +187,19 @@ export default function App() {
         return (
           <ConversationStudioView
             project={activeProject}
-            apiKey={geminiApiKey}
+            apiKey={apiConfig.geminiKey}
             onOpenSettings={() => setSettingsOpen(true)}
             onUpdateProject={updateActiveProject}
+            onNavigate={setActiveView}
+            onToast={toast}
+          />
+        );
+      case 'video-hub':
+        return (
+          <VideoProvidersView
+            project={activeProject}
+            apiConfig={apiConfig}
+            onOpenSettings={() => setSettingsOpen(true)}
             onNavigate={setActiveView}
             onToast={toast}
           />
@@ -251,7 +264,7 @@ export default function App() {
       </div>
 
       <NewProjectModal open={newModalOpen} onClose={() => setNewModalOpen(false)} onCreate={(inp) => handleCreateProject(inp, 'script')} />
-      <ApiSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} apiKey={geminiApiKey} onSaveKey={handleSaveApiKey} />
+      <ApiSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} apiConfig={apiConfig} onSaveConfig={handleSaveApiConfig} />
       <AssistantDrawer
         open={assistantOpen}
         onClose={() => setAssistantOpen(false)}
