@@ -85,7 +85,7 @@ function getHeaderOrEnv(req, headerName, envName) {
   return (process.env[envName] || '').trim();
 }
 
-const VEO_MODEL = process.env.VEO_MODEL || 'veo-2.0-generate-001';
+const VEO_MODEL = process.env.VEO_MODEL || 'gemini-omni-1.2-flash';
 const MINIMAX_MODEL = process.env.MINIMAX_MODEL || 'MiniMax-Hailuo-02';
 
 // Wraps raw 16-bit signed mono PCM (24kHz) into a standard playable RIFF/WAVE Buffer
@@ -390,34 +390,64 @@ async function handleVideoGenerate(req, res) {
     return sendJson(res, 400, { error: 'Please provide a video prompt or spoken script.' });
   }
 
-  // 1. Google Veo (via Gemini API)
+  // 1. Google Gemini Omni Flash Video (replaces retired Veo preview models on Gemini API)
   if (provider === 'veo') {
     const apiKey = getApiKey(req);
     if (!apiKey) {
       return sendJson(res, 400, { error: 'Missing GEMINI_API_KEY. Add it in API Settings or .env (or use Google Flow daily free credits).' });
     }
-    const url = `${GEMINI_BASE}/${VEO_MODEL}:predictLongRunning?key=${encodeURIComponent(apiKey)}`;
+    const url = 'https://generativelanguage.googleapis.com/v1beta/interactions';
     const apiRes = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify({
-        instances: [{ prompt }],
-        parameters: { aspectRatio, personGeneration: 'allow_adult' },
+        model: VEO_MODEL,
+        input: [{ type: 'text', text: prompt }],
+        response_format: {
+          type: 'video',
+          duration: '6s',
+          resolution: '720p',
+          aspect_ratio: aspectRatio,
+        },
       }),
     });
     const text = await apiRes.text();
     if (!apiRes.ok) {
       return sendJson(res, apiRes.status, {
-        error: `Google Veo API error (${apiRes.status}). If your key has no Veo quota, use Google Flow daily free credits and upload the clip.`,
-        details: text.slice(0, 400),
+        error: `Google Video API error (${apiRes.status}) using ${VEO_MODEL}: ${text.slice(0, 350)}. (You can also use Google Flow daily free credits and upload the .mp4.)`,
       });
     }
     const data = JSON.parse(text);
+    // Extract inline base64 MP4 from Interactions API steps response
+    let videoBase64 = '';
+    const steps = Array.isArray(data?.steps) ? data.steps : [];
+    for (const step of steps) {
+      if (step?.type === 'model_output' && Array.isArray(step.content)) {
+        const vidItem = step.content.find((c) => c?.type === 'video' && c?.data);
+        if (vidItem) {
+          videoBase64 = vidItem.data;
+          break;
+        }
+      }
+    }
+    if (!videoBase64 && Array.isArray(data?.outputs)) {
+      const vidItem = data.outputs.find((o) => o?.type === 'video' && o?.data);
+      if (vidItem) videoBase64 = vidItem.data;
+    }
+    if (!videoBase64) {
+      return sendJson(res, 502, {
+        error: 'Google Video API responded without inline video data.',
+        details: text.slice(0, 400),
+      });
+    }
     return sendJson(res, 200, {
       provider: 'veo',
-      jobId: data.name || '',
-      status: data.done ? 'completed' : 'processing',
-      raw: data,
+      jobId: data.id || 'omni-inline',
+      status: 'completed',
+      videoUrl: `data:video/mp4;base64,${videoBase64}`,
     });
   }
 

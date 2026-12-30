@@ -30,7 +30,7 @@ const PROVIDERS = [
     summary: 'Best predictable daily free allowance (~five 720p clips with sound).',
     webUrl: 'https://labs.google/fx/tools/flow',
     webLabel: 'Open Google Flow',
-    apiNote: 'Uses GEMINI_API_KEY (Veo long-running API)',
+    apiNote: 'Uses GEMINI_API_KEY (gemini-omni-1.2-flash Interactions API)',
     needsScript: false,
   },
   {
