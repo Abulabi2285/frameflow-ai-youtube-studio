@@ -25,8 +25,8 @@ if (fs.existsSync(envPath)) {
 }
 
 const PORT = Number(process.env.PORT || 3001);
-const TEXT_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-const TTS_MODEL = process.env.GEMINI_TTS_MODEL || 'gemini-2.5-flash-preview-tts';
+const TEXT_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+const TTS_MODEL = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 async function checkFfmpeg() {
