@@ -132,6 +132,9 @@ export default function VideoProvidersView({ project, apiConfig, onOpenSettings,
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Video generation request failed');
+      if (data.status === 'processing' && !data.jobId) {
+        throw new Error(data.error || `${activeProvider.name} did not return a job ID (check your API balance/key).`);
+      }
       setJob(data);
       if (data.status === 'completed') {
         setGenerating(false);
@@ -290,8 +293,21 @@ export default function VideoProvidersView({ project, apiConfig, onOpenSettings,
           ) : job?.status === 'processing' ? (
             <div className="empty-state" style={{ padding: '28px 14px' }}>
               <Loader2 size={24} className="spin" style={{ color: 'var(--accent-amber)' }} />
-              <div style={{ fontSize: 13 }}>Rendering on {activeProvider.name}...</div>
+              <div style={{ fontSize: 13 }}>
+                Rendering on {activeProvider.name}... {job.rawStatus ? `(${job.rawStatus})` : ''}
+              </div>
               <div className="mono muted" style={{ fontSize: 11 }}>{job.jobId}</div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ marginTop: 6 }}
+                onClick={() => {
+                  setJob(null);
+                  setGenerating(false);
+                }}
+              >
+                Stop Waiting
+              </button>
             </div>
           ) : (
             <div className="empty-state" style={{ padding: '28px 14px' }}>

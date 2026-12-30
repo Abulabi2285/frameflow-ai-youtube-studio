@@ -517,9 +517,16 @@ async function handleVideoGenerate(req, res) {
       });
     }
     const data = JSON.parse(text);
+    const baseCode = data?.base_resp?.status_code;
+    const baseMsg = data?.base_resp?.status_msg;
+    if ((typeof baseCode === 'number' && baseCode !== 0) || !data?.task_id) {
+      return sendJson(res, 400, {
+        error: `Hailuo / MiniMax error${baseCode ? ` (${baseCode})` : ''}: ${baseMsg || text.slice(0, 350)}`,
+      });
+    }
     return sendJson(res, 200, {
       provider: 'minimax',
-      jobId: data?.task_id || '',
+      jobId: data.task_id,
       status: 'processing',
     });
   }
@@ -599,6 +606,17 @@ async function handleVideoStatus(req, res, searchParams) {
       headers: { Authorization: `Bearer ${minimaxKey}` },
     });
     const data = await apiRes.json();
+    const baseCode = data?.base_resp?.status_code;
+    const baseMsg = data?.base_resp?.status_msg;
+    if (typeof baseCode === 'number' && baseCode !== 0) {
+      return sendJson(res, 200, {
+        provider: 'minimax',
+        jobId,
+        status: 'failed',
+        videoUrl: '',
+        error: `Hailuo / MiniMax status error (${baseCode}): ${baseMsg || 'Unknown error'}`,
+      });
+    }
     const st = String(data?.status || '').toLowerCase();
     let videoUrl = '';
     if (st === 'success' && data?.file_id) {
@@ -607,12 +625,23 @@ async function handleVideoStatus(req, res, searchParams) {
       });
       const fileData = await fileRes.json().catch(() => ({}));
       videoUrl = fileData?.file?.download_url || '';
+      if (!videoUrl) {
+        return sendJson(res, 200, {
+          provider: 'minimax',
+          jobId,
+          status: 'failed',
+          videoUrl: '',
+          error: `MiniMax finished but returned no download_url (file_id: ${data.file_id}).`,
+        });
+      }
     }
     return sendJson(res, 200, {
       provider: 'minimax',
       jobId,
+      rawStatus: data?.status || 'Unknown',
       status: st === 'success' ? 'completed' : st === 'fail' ? 'failed' : 'processing',
       videoUrl,
+      error: st === 'fail' ? baseMsg || 'MiniMax video generation failed.' : '',
     });
   }
 
