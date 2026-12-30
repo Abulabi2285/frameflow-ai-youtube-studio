@@ -421,31 +421,32 @@ async function handleVideoGenerate(req, res) {
     });
   }
 
-  // 2. HeyGen (talking AI people / avatars)
+  // 2. HeyGen v3 API (talking AI people / avatars)
   if (provider === 'heygen') {
     const heygenKey = getHeaderOrEnv(req, 'x-heygen-api-key', 'HEYGEN_API_KEY');
     if (!heygenKey) {
       return sendJson(res, 400, { error: 'Missing HEYGEN_API_KEY. Add it in API Settings or .env.' });
     }
     const avatarId = String(body.avatarId || process.env.HEYGEN_AVATAR_ID || 'Daisy-inskirt-20220818').trim();
-    const voiceId = String(body.voiceId || process.env.HEYGEN_VOICE_ID || '2d5b0e6cf36f460aa7fc47e3eee4ba54').trim();
-    const dimension = aspectRatio === '9:16' ? { width: 720, height: 1280 } : { width: 1280, height: 720 };
+    const voiceId = String(body.voiceId || process.env.HEYGEN_VOICE_ID || '').trim();
 
-    const apiRes = await fetch('https://api.heygen.com/v2/video/generate', {
+    const payload = {
+      type: 'avatar',
+      avatar_id: avatarId,
+      script: scriptText,
+      aspect_ratio: aspectRatio,
+      resolution: '720p',
+      output_format: 'mp4',
+    };
+    if (voiceId) payload.voice_id = voiceId;
+
+    const apiRes = await fetch('https://api.heygen.com/v3/videos', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Api-Key': heygenKey,
+        'x-api-key': heygenKey,
       },
-      body: JSON.stringify({
-        video_inputs: [
-          {
-            character: { type: 'avatar', avatar_id: avatarId, avatar_style: 'normal' },
-            voice: { type: 'text', input_text: scriptText, voice_id: voiceId },
-          },
-        ],
-        dimension,
-      }),
+      body: JSON.stringify(payload),
     });
     const text = await apiRes.text();
     if (!apiRes.ok) {
@@ -457,7 +458,7 @@ async function handleVideoGenerate(req, res) {
     return sendJson(res, 200, {
       provider: 'heygen',
       jobId: data?.data?.video_id || '',
-      status: 'processing',
+      status: data?.data?.status === 'completed' ? 'completed' : 'processing',
     });
   }
 
@@ -548,17 +549,17 @@ async function handleVideoStatus(req, res, searchParams) {
 
   if (provider === 'heygen') {
     const heygenKey = getHeaderOrEnv(req, 'x-heygen-api-key', 'HEYGEN_API_KEY');
-    const apiRes = await fetch(`https://api.heygen.com/v1/video_status.get?video_id=${encodeURIComponent(jobId)}`, {
-      headers: { 'X-Api-Key': heygenKey },
+    const apiRes = await fetch(`https://api.heygen.com/v3/videos/${encodeURIComponent(jobId)}`, {
+      headers: { 'x-api-key': heygenKey },
     });
     const data = await apiRes.json();
     const st = data?.data?.status;
     return sendJson(res, 200, {
       provider: 'heygen',
       jobId,
-      status: st === 'completed' ? 'completed' : st === 'failed' ? 'failed' : 'processing',
+      status: st === 'completed' ? 'completed' : st === 'failed' || st === 'cancelled' ? 'failed' : 'processing',
       videoUrl: data?.data?.video_url || '',
-      error: data?.data?.error?.message || '',
+      error: data?.data?.failure_message || data?.data?.error?.message || '',
     });
   }
 

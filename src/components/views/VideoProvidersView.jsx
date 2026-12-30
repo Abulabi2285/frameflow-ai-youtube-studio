@@ -20,7 +20,7 @@ const PROVIDERS = [
     summary: 'Best free plan for realistic AI people talking directly to the camera with voice.',
     webUrl: 'https://app.heygen.com/',
     webLabel: 'Open HeyGen Free Plan',
-    apiNote: 'Uses HEYGEN_API_KEY (POST /v2/video/generate)',
+    apiNote: 'Uses HEYGEN_API_KEY (POST /v3/videos)',
     needsScript: true,
   },
   {
