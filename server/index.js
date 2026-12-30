@@ -230,18 +230,60 @@ Respond ONLY with valid JSON matching this exact schema:
     }
   }
 
-  const url = `${GEMINI_BASE}/${TEXT_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const apiRes = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.85,
-        responseMimeType: 'application/json',
+  const callGemini = async (model) => {
+    const url = `${GEMINI_BASE}/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.85,
+          responseMimeType: 'application/json',
+        },
+      }),
+    });
+  };
+
+  let apiRes = await callGemini(TEXT_MODEL);
+  if (apiRes.status === 503 || apiRes.status === 429) {
+    await new Promise((r) => setTimeout(r, 1200));
+    apiRes = await callGemini(TEXT_MODEL);
+  }
+
+  // Automatic failover to FreeLLMAPI if Gemini is overloaded/rate-limited and FreeLLMAPI is configured
+  if (!apiRes.ok && (apiRes.status === 503 || apiRes.status === 429) && freeLlm.ready) {
+    const llmRes = await fetch(`${freeLlm.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${freeLlm.key}`,
       },
-    }),
-  });
+      body: JSON.stringify({
+        model: process.env.FREELLMAPI_MODEL || 'auto',
+        temperature: 0.85,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: 'Return ONLY valid JSON matching the requested schema.' },
+          { role: 'user', content: prompt },
+        ],
+      }),
+    });
+    if (llmRes.ok) {
+      const llmData = await llmRes.json();
+      const rawContent = llmData?.choices?.[0]?.message?.content || '';
+      const cleaned = rawContent.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+      try {
+        const parsed = JSON.parse(cleaned);
+        return sendJson(res, 200, {
+          model: `FreeLLMAPI fallback (${llmData.model || 'auto'})`,
+          ...parsed,
+        });
+      } catch {
+        // fall through to Gemini error
+      }
+    }
+  }
 
   if (!apiRes.ok) {
     const errText = await apiRes.text();
